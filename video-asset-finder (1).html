@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>视频素材提取器</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f0; color: #1a1a1a; min-height: 100vh; }
+  .container { max-width: 960px; margin: 0 auto; padding: 32px 24px; }
+  h1 { font-size: 22px; font-weight: 500; margin-bottom: 6px; }
+  .subtitle { font-size: 14px; color: #666; margin-bottom: 32px; }
+
+  .card { background: #fff; border-radius: 12px; border: 0.5px solid #e0e0d8; padding: 20px 24px; margin-bottom: 20px; }
+  .card-title { font-size: 13px; font-weight: 500; color: #888; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px; }
+
+  .api-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 13px; color: #555; }
+  input[type="text"], input[type="password"], textarea, select {
+    width: 100%; padding: 8px 12px; border: 0.5px solid #d0d0c8; border-radius: 8px;
+    font-size: 14px; background: #fafaf8; color: #1a1a1a; outline: none;
+    transition: border-color 0.15s;
+  }
+  input:focus, textarea:focus { border-color: #888; background: #fff; }
+  textarea { resize: vertical; min-height: 120px; line-height: 1.6; }
+
+  .settings-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-top: 12px; }
+  select { appearance: none; cursor: pointer; }
+
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; border: 0.5px solid #d0d0c8; background: #1a1a1a; color: #fff; transition: opacity 0.15s, transform 0.1s; }
+  .btn:hover { opacity: 0.85; }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn-outline { background: #fff; color: #1a1a1a; }
+  .btn-sm { padding: 6px 14px; font-size: 13px; }
+  .btn-green { background: #1a7a4a; }
+  .btn-red { background: #a32d2d; }
+
+  .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+  .keywords-wrap { display: flex; flex-wrap: wrap; gap: 8px; min-height: 36px; }
+  .kw-tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; background: #eeedfe; color: #3c3489; border-radius: 20px; font-size: 13px; cursor: default; }
+  .kw-tag .del { cursor: pointer; font-size: 16px; line-height: 1; opacity: 0.5; }
+  .kw-tag .del:hover { opacity: 1; }
+  .kw-add { display: flex; gap: 8px; margin-top: 10px; }
+  .kw-add input { max-width: 200px; }
+
+  .status { font-size: 13px; color: #555; margin-left: 8px; }
+  .status.loading { color: #185fa5; }
+  .status.error { color: #a32d2d; }
+  .status.success { color: #1a7a4a; }
+
+  .results-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .results-header h3 { font-size: 15px; font-weight: 500; }
+
+  .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .video-card { background: #fff; border-radius: 10px; border: 0.5px solid #e0e0d8; overflow: hidden; transition: border-color 0.15s; }
+  .video-card:hover { border-color: #bbb; }
+  .video-card.selected { border: 2px solid #185fa5; }
+
+  .thumb-wrap { position: relative; background: #1a1a1a; aspect-ratio: 16/9; overflow: hidden; cursor: pointer; }
+  .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb-wrap video { width: 100%; height: 100%; object-fit: cover; display: none; position: absolute; top: 0; left: 0; }
+  .play-icon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.3); transition: background 0.15s; }
+  .play-icon svg { width: 40px; height: 40px; fill: rgba(255,255,255,0.9); }
+  .thumb-wrap:hover .play-icon { background: rgba(0,0,0,0.1); }
+  .thumb-wrap.playing .play-icon { display: none; }
+  .thumb-wrap.playing video { display: block; }
+
+  .source-badge { position: absolute; top: 8px; left: 8px; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; }
+  .badge-pexels { background: #05a081; color: #fff; }
+  .badge-pixabay { background: #2ec66e; color: #fff; }
+
+  .kw-badge { position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: 4px; font-size: 11px; background: rgba(0,0,0,0.55); color: #fff; }
+
+  .video-info { padding: 10px 12px 12px; }
+  .video-meta { font-size: 12px; color: #888; margin-bottom: 10px; display: flex; justify-content: space-between; }
+  .video-actions { display: flex; gap: 8px; }
+
+  .select-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; border: 0.5px solid #d0d0c8; background: #fff; color: #1a1a1a; transition: all 0.15s; }
+  .select-btn:hover { background: #f5f5f0; }
+  .select-btn.selected-btn { background: #e6f1fb; color: #185fa5; border-color: #185fa5; }
+
+  .dl-btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 12px; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; border: 0.5px solid #d0d0c8; background: #1a1a1a; color: #fff; text-decoration: none; transition: opacity 0.15s; }
+  .dl-btn:hover { opacity: 0.8; }
+
+  .empty { text-align: center; padding: 48px 24px; color: #888; font-size: 14px; }
+  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: -3px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .bulk-bar { background: #1a1a1a; color: #fff; border-radius: 10px; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .bulk-bar span { font-size: 14px; }
+  .bulk-bar .actions { gap: 8px; }
+
+  .progress-log { background: #fafaf8; border: 0.5px solid #e0e0d8; border-radius: 8px; padding: 12px 16px; font-size: 12px; color: #555; font-family: monospace; max-height: 120px; overflow-y: auto; margin-top: 12px; display: none; }
+  .progress-log.visible { display: block; }
+  .log-line { margin: 1px 0; }
+  .log-ok { color: #1a7a4a; }
+  .log-err { color: #a32d2d; }
+  .log-info { color: #185fa5; }
+
+  .tabs { display: flex; gap: 4px; margin-bottom: 16px; background: #f5f5f0; padding: 4px; border-radius: 9px; }
+  .tab { flex: 1; text-align: center; padding: 7px; border-radius: 7px; font-size: 13px; font-weight: 500; cursor: pointer; color: #666; transition: all 0.15s; }
+  .tab.active { background: #fff; color: #1a1a1a; border: 0.5px solid #e0e0d8; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  @media (max-width: 600px) {
+    .api-row, .settings-row { grid-template-columns: 1fr; }
+    .video-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🎬 视频素材提取器</h1>
+  <p class="subtitle">粘贴文案脚本，自动提取关键词，从 Pexels & Pixabay 搜索并下载免费视频素材</p>
+
+  <div class="card">
+    <div class="card-title">API 配置</div>
+    <div class="api-row">
+      <div class="field">
+        <label>Pexels API Key <a href="https://www.pexels.com/api/" target="_blank" style="color:#185fa5;font-size:12px;">免费申请 →</a></label>
+        <input type="password" id="pexelsKey" placeholder="粘贴你的 Pexels API Key" />
+      </div>
+      <div class="field">
+        <label>Pixabay API Key <a href="https://pixabay.com/api/docs/" target="_blank" style="color:#185fa5;font-size:12px;">免费申请 →</a></label>
+        <input type="password" id="pixabayKey" placeholder="粘贴你的 Pixabay API Key" />
+      </div>
+    </div>
+    <div class="settings-row">
+      <div class="field">
+        <label>每个关键词搜索数量</label>
+        <select id="perKeyword">
+          <option value="3">3 个</option>
+          <option value="5" selected>5 个</option>
+          <option value="8">8 个</option>
+          <option value="10">10 个</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>视频方向</label>
+        <select id="orientation">
+          <option value="">全部</option>
+          <option value="landscape">横向 (16:9)</option>
+          <option value="portrait">竖向 (9:16)</option>
+          <option value="square">正方形</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>素材来源</label>
+        <select id="source">
+          <option value="both">Pexels + Pixabay</option>
+          <option value="pexels">仅 Pexels</option>
+          <option value="pixabay">仅 Pixabay</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">文案脚本</div>
+    <textarea id="script" placeholder="在这里粘贴你的视频脚本或文案内容...&#10;&#10;例：今天我们来聊聊健康饮食的重要性。早上吃一份丰盛的早餐，包括鸡蛋、牛奶和新鲜水果，能为一天提供充足的能量。运动同样不可缺少，每天30分钟的有氧运动，例如跑步或骑自行车，可以有效增强心肺功能。"></textarea>
+    <div style="margin-top:12px" class="actions">
+      <button class="btn" id="extractBtn" onclick="extractKeywords()">
+        <span>✨ 提取关键词</span>
+      </button>
+      <span class="status" id="extractStatus"></span>
+    </div>
+  </div>
+
+  <div class="card" id="kwCard" style="display:none">
+    <div class="card-title">关键词 <span id="kwCount" style="color:#185fa5;font-weight:500;"></span></div>
+    <div class="keywords-wrap" id="kwWrap"></div>
+    <div class="kw-add">
+      <input type="text" id="kwInput" placeholder="手动添加关键词..." onkeydown="if(event.key==='Enter')addKeyword()" />
+      <button class="btn btn-outline btn-sm" onclick="addKeyword()">+ 添加</button>
+    </div>
+    <div style="margin-top:16px" class="actions">
+      <button class="btn btn-green" id="searchBtn" onclick="searchAll()">
+        <span>🔍 搜索视频素材</span>
+      </button>
+      <span class="status" id="searchStatus"></span>
+    </div>
+    <div class="progress-log" id="progressLog"></div>
+  </div>
+
+  <div id="resultsSection" style="display:none">
+    <div class="results-header">
+      <h3 id="resultsTitle">搜索结果</h3>
+      <div class="actions">
+        <button class="btn btn-outline btn-sm" onclick="selectAll()">全选</button>
+        <button class="btn btn-outline btn-sm" onclick="deselectAll()">取消全选</button>
+      </div>
+    </div>
+
+    <div id="bulkBar" class="bulk-bar" style="display:none">
+      <span id="bulkCount">已选 0 个视频</span>
+      <div class="actions">
+        <button class="btn btn-sm" style="background:#185fa5" onclick="downloadSelected()">⬇ 批量下载选中</button>
+        <button class="btn btn-sm btn-red" onclick="deselectAll()">取消</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" onclick="filterTab('all', this)">全部 <span id="tab-all-count"></span></div>
+      <div class="tab" onclick="filterTab('pexels', this)">Pexels <span id="tab-pexels-count"></span></div>
+      <div class="tab" onclick="filterTab('pixabay', this)">Pixabay <span id="tab-pixabay-count"></span></div>
+    </div>
+
+    <div class="video-grid" id="videoGrid"></div>
+  </div>
+</div>
+
+<script>
+const CLAUDE_API = 'https://api.anthropic.com/v1/messages';
+let allVideos = [];
+let selectedIds = new Set();
+let currentFilter = 'all';
+let currentPlayingEl = null;
+
+function saveKeys() {
+  localStorage.setItem('pexels_key', document.getElementById('pexelsKey').value.trim());
+  localStorage.setItem('pixabay_key', document.getElementById('pixabayKey').value.trim());
+}
+
+window.onload = () => {
+  const pk = localStorage.getItem('pexels_key');
+  const pbk = localStorage.getItem('pixabay_key');
+  if (pk) document.getElementById('pexelsKey').value = pk;
+  if (pbk) document.getElementById('pixabayKey').value = pbk;
+  document.getElementById('pexelsKey').addEventListener('change', saveKeys);
+  document.getElementById('pixabayKey').addEventListener('change', saveKeys);
+};
+
+async function extractKeywords() {
+  const script = document.getElementById('script').value.trim();
+  if (!script) { setStatus('extractStatus', '请先输入文案脚本', 'error'); return; }
+
+  const btn = document.getElementById('extractBtn');
+  btn.disabled = true;
+  setStatus('extractStatus', '<span class="spinner"></span> 正在分析...', 'loading');
+
+  try {
+    const resp = await fetch(CLAUDE_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: `你是一个视频制作助手。从用户提供的视频脚本中提取最适合搜索B-roll视频素材的英文关键词。
+规则：
+1. 提取5-12个关键词，优先提取具体的视觉场景、动作、物体、环境
+2. 关键词必须是英文，简短（1-3个单词）
+3. 优先具体而非抽象（如用"running shoes"而非"health"，"coffee cup"而非"drink"）
+4. 直接返回JSON数组，格式：["keyword1","keyword2",...]
+5. 不要有任何其他文字`,
+        messages: [{ role: 'user', content: `脚本内容：${script}` }]
+      })
+    });
+    const data = await resp.json();
+    const text = data.content[0].text.trim();
+    const clean = text.replace(/```json|```/g, '').trim();
+    const keywords = JSON.parse(clean);
+    renderKeywords(keywords);
+    setStatus('extractStatus', `✓ 提取到 ${keywords.length} 个关键词`, 'success');
+    document.getElementById('kwCard').style.display = 'block';
+  } catch(e) {
+    setStatus('extractStatus', '提取失败：' + e.message, 'error');
+  }
+  btn.disabled = false;
+}
+
+let keywords = [];
+function renderKeywords(kws) {
+  keywords = kws;
+  const wrap = document.getElementById('kwWrap');
+  wrap.innerHTML = '';
+  keywords.forEach((kw, i) => {
+    const tag = document.createElement('span');
+    tag.className = 'kw-tag';
+    tag.innerHTML = `${kw} <span class="del" onclick="removeKeyword(${i})">×</span>`;
+    wrap.appendChild(tag);
+  });
+  document.getElementById('kwCount').textContent = `(${keywords.length})`;
+}
+
+function removeKeyword(i) {
+  keywords.splice(i, 1);
+  renderKeywords(keywords);
+}
+
+function addKeyword() {
+  const input = document.getElementById('kwInput');
+  const val = input.value.trim();
+  if (val && !keywords.includes(val)) {
+    keywords.push(val);
+    renderKeywords(keywords);
+    input.value = '';
+  }
+}
+
+function log(msg, type='') {
+  const el = document.getElementById('progressLog');
+  el.classList.add('visible');
+  const line = document.createElement('div');
+  line.className = 'log-line' + (type ? ' log-' + type : '');
+  line.textContent = msg;
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+}
+
+async function searchAll() {
+  if (keywords.length === 0) { setStatus('searchStatus', '请先添加关键词', 'error'); return; }
+
+  const pexelsKey = document.getElementById('pexelsKey').value.trim();
+  const pixabayKey = document.getElementById('pixabayKey').value.trim();
+  const source = document.getElementById('source').value;
+
+  if (source !== 'pixabay' && !pexelsKey) { setStatus('searchStatus', '请输入 Pexels API Key', 'error'); return; }
+  if (source !== 'pexels' && !pixabayKey) { setStatus('searchStatus', '请输入 Pixabay API Key', 'error'); return; }
+
+  saveKeys();
+
+  const btn = document.getElementById('searchBtn');
+  btn.disabled = true;
+  allVideos = [];
+  document.getElementById('resultsSection').style.display = 'none';
+  document.getElementById('progressLog').innerHTML = '';
+  setStatus('searchStatus', '<span class="spinner"></span> 搜索中...', 'loading');
+
+  const per = parseInt(document.getElementById('perKeyword').value);
+  const orientation = document.getElementById('orientation').value;
+
+  for (const kw of keywords) {
+    log(`搜索关键词: "${kw}"`, 'info');
+    if (source !== 'pixabay' && pexelsKey) {
+      try {
+        const vids = await searchPexels(kw, pexelsKey, per, orientation);
+        vids.forEach(v => allVideos.push({ ...v, source: 'pexels', keyword: kw }));
+        log(`  Pexels: 找到 ${vids.length} 个`, 'ok');
+      } catch(e) { log(`  Pexels 错误: ${e.message}`, 'err'); }
+    }
+    if (source !== 'pexels' && pixabayKey) {
+      try {
+        const vids = await searchPixabay(kw, pixabayKey, per, orientation);
+        vids.forEach(v => allVideos.push({ ...v, source: 'pixabay', keyword: kw }));
+        log(`  Pixabay: 找到 ${vids.length} 个`, 'ok');
+      } catch(e) { log(`  Pixabay 错误: ${e.message}`, 'err'); }
+    }
+  }
+
+  log(`完成！共找到 ${allVideos.length} 个视频`, 'ok');
+  setStatus('searchStatus', `✓ 共找到 ${allVideos.length} 个视频`, 'success');
+  renderResults();
+  btn.disabled = false;
+}
+
+async function searchPexels(query, key, per, orientation) {
+  let url = `https://api.pexels.com/videos/search?query=${encodeURIComponent(query)}&per_page=${per}&size=medium`;
+  if (orientation) url += `&orientation=${orientation}`;
+  const resp = await fetch(url, { headers: { Authorization: key } });
+  if (!resp.ok) throw new Error('HTTP ' + resp.status);
+  const data = await resp.json();
+  return (data.videos || []).map(v => {
+    const best = v.video_files.find(f => f.quality === 'hd') || v.video_files[0];
+    return {
+      id: 'p_' + v.id,
+      thumb: v.image,
+      videoUrl: best?.link,
+      duration: v.duration,
+      width: v.width,
+      height: v.height,
+      photographer: v.user?.name,
+      pageUrl: v.url
+    };
+  });
+}
+
+async function searchPixabay(query, key, per, orientation) {
+  let url = `https://pixabay.com/api/videos/?key=${key}&q=${encodeURIComponent(query)}&per_page=${per}&safesearch=true`;
+  if (orientation === 'landscape') url += '&video_type=film';
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error('HTTP ' + resp.status);
+  const data = await resp.json();
+  return (data.hits || []).map(v => {
+    const vfile = v.videos?.medium || v.videos?.small || v.videos?.large;
+    return {
+      id: 'pb_' + v.id,
+      thumb: v.videos?.medium?.thumbnail || '',
+      videoUrl: vfile?.url,
+      duration: v.duration,
+      width: vfile?.width,
+      height: vfile?.height,
+      photographer: v.user,
+      pageUrl: v.pageURL
+    };
+  });
+}
+
+function renderResults(filter) {
+  filter = filter || currentFilter;
+  const grid = document.getElementById('videoGrid');
+  grid.innerHTML = '';
+
+  const pexels = allVideos.filter(v => v.source === 'pexels');
+  const pixabay = allVideos.filter(v => v.source === 'pixabay');
+  const filtered = filter === 'all' ? allVideos : allVideos.filter(v => v.source === filter);
+
+  document.getElementById('tab-all-count').textContent = allVideos.length;
+  document.getElementById('tab-pexels-count').textContent = pexels.length;
+  document.getElementById('tab-pixabay-count').textContent = pixabay.length;
+
+  document.getElementById('resultsTitle').textContent = `搜索结果（${filtered.length} 个视频）`;
+  document.getElementById('resultsSection').style.display = 'block';
+
+  if (filtered.length === 0) {
+    grid.innerHTML = '<div class="empty" style="grid-column:1/-1">暂无结果</div>';
+    return;
+  }
+
+  filtered.forEach(v => {
+    const card = document.createElement('div');
+    card.className = 'video-card' + (selectedIds.has(v.id) ? ' selected' : '');
+    card.id = 'card_' + v.id;
+
+    const dur = v.duration ? `${Math.floor(v.duration/60)}:${String(v.duration%60).padStart(2,'0')}` : '--';
+    const dim = v.width && v.height ? `${v.width}×${v.height}` : '';
+
+    card.innerHTML = `
+      <div class="thumb-wrap" id="tw_${v.id}" onclick="togglePlay('${v.id}','${v.videoUrl}','${v.thumb}')">
+        <img src="${v.thumb}" alt="" loading="lazy" onerror="this.style.display='none'">
+        <video id="vid_${v.id}" loop muted playsinline></video>
+        <div class="play-icon"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+        <span class="source-badge badge-${v.source}">${v.source}</span>
+        <span class="kw-badge">${v.keyword}</span>
+      </div>
+      <div class="video-info">
+        <div class="video-meta">
+          <span>${dur} · ${dim}</span>
+          <span>${v.photographer || ''}</span>
+        </div>
+        <div class="video-actions">
+          <button class="select-btn ${selectedIds.has(v.id)?'selected-btn':''}" id="sel_${v.id}" onclick="toggleSelect('${v.id}')">
+            ${selectedIds.has(v.id)?'✓ 已选':'○ 选择'}
+          </button>
+          <a class="dl-btn" href="${v.videoUrl}" download target="_blank" title="下载">⬇</a>
+        </div>
+      </div>`;
+    grid.appendChild(card);
+  });
+  updateBulkBar();
+}
+
+function togglePlay(id, url, thumb) {
+  const tw = document.getElementById('tw_' + id);
+  const vid = document.getElementById('vid_' + id);
+  if (currentPlayingEl && currentPlayingEl !== vid) {
+    currentPlayingEl.pause();
+    currentPlayingEl.src = '';
+    const parentTw = currentPlayingEl.parentElement;
+    if (parentTw) parentTw.classList.remove('playing');
+  }
+  if (tw.classList.contains('playing')) {
+    vid.pause();
+    vid.src = '';
+    tw.classList.remove('playing');
+    currentPlayingEl = null;
+  } else {
+    vid.src = url;
+    vid.play();
+    tw.classList.add('playing');
+    currentPlayingEl = vid;
+  }
+}
+
+function toggleSelect(id) {
+  if (selectedIds.has(id)) selectedIds.delete(id);
+  else selectedIds.add(id);
+  const card = document.getElementById('card_' + id);
+  const btn = document.getElementById('sel_' + id);
+  if (card) card.className = 'video-card' + (selectedIds.has(id) ? ' selected' : '');
+  if (btn) { btn.className = 'select-btn' + (selectedIds.has(id) ? ' selected-btn' : ''); btn.textContent = selectedIds.has(id) ? '✓ 已选' : '○ 选择'; }
+  updateBulkBar();
+}
+
+function selectAll() {
+  const filter = currentFilter;
+  allVideos.filter(v => filter === 'all' || v.source === filter).forEach(v => selectedIds.add(v.id));
+  renderResults();
+}
+
+function deselectAll() {
+  selectedIds.clear();
+  renderResults();
+}
+
+function updateBulkBar() {
+  const bar = document.getElementById('bulkBar');
+  const count = document.getElementById('bulkCount');
+  bar.style.display = selectedIds.size > 0 ? 'flex' : 'none';
+  count.textContent = `已选 ${selectedIds.size} 个视频`;
+}
+
+function filterTab(filter, el) {
+  currentFilter = filter;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  renderResults(filter);
+}
+
+function downloadSelected() {
+  const selected = allVideos.filter(v => selectedIds.has(v.id));
+  if (selected.length === 0) return;
+  if (selected.length > 20) {
+    alert(`你选择了 ${selected.length} 个文件，浏览器可能会拦截大量下载。建议每次不超过 20 个，或逐个点击下载按钮。`);
+  }
+  selected.forEach((v, i) => {
+    setTimeout(() => {
+      const a = document.createElement('a');
+      a.href = v.videoUrl;
+      a.download = `${v.source}_${v.keyword}_${v.id}.mp4`;
+      a.target = '_blank';
+      a.click();
+    }, i * 500);
+  });
+}
+
+function setStatus(id, html, type) {
+  const el = document.getElementById(id);
+  el.innerHTML = html;
+  el.className = 'status ' + (type || '');
+}
+</script>
+</body>
+</html>
